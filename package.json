@@ -1,0 +1,17 @@
+{
+  "name": "spotify-fave-artists",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "scripts": {
+    "start": "bun run index.ts",
+    "web": "bun run serve.ts"
+  },
+  "packageManager": "bun@1.3.14"
+}
