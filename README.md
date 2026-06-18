@@ -1,47 +1,76 @@
-# spotify-fave-artists
+# Spotify Favourites
 
-To install dependencies:
+Who are your *actual* favourite artists and albums on Spotify — not the ones with the biggest play counts, but the ones whose music you genuinely worked through?
 
-```bash
-bun install
-```
+Put one song on repeat for a week and Spotify will happily call that artist your favourite. This tool disagrees. It reads your full Spotify listening history and ranks by **album engagement** — how broadly and deeply you explored each artist's catalogue — so one track played 400 times counts for nothing, while steadily making your way through whole albums counts for everything.
 
-To run:
+It produces two rankings from the same idea:
 
-```bash
-bun run index.ts
-```
+- **Favourite artists** — ranked by how many of an artist's albums you've genuinely explored.
+- **Favourite albums** — the same measure, but album by album. See [Favourite albums](#favourite-albums).
 
-```sh
-# offline (default): distinct tracks per album as the depth proxy
-bun run favourite-artists.ts --dir ./data
+Everything runs locally from a data export. Use it **offline** with no account at all, or **enrich** it with the Spotify Web API to get true album coverage plus cover art and artist photos — then browse it in a small built-in [web viewer](#view-results-in-a-browser).
 
-# true coverage via the Web API (no user login needed)
-SPOTIFY_CLIENT_ID=xxx SPOTIFY_CLIENT_SECRET=yyy \
-  bun run favourite-artists.ts --dir ./data --enrich
-```
-
-# favourite-artists
-
-Rank your favourite artists from your Spotify **Extended streaming history** by how thoroughly you've explored their albums — not by raw play count.
-
-An artist scores by the number of albums you've *genuinely engaged with*. A single track on repeat never qualifies an album; playing most of an album, across several albums, does.
+→ Curious how the ranking works? Jump to [How it works](#how-it-works). Ready to run it? Start at [Get your Spotify data](#1-get-your-spotify-data).
 
 ## How it works
 
-1. Reads every play from your exported streaming history.
-2. Keeps only real music listens (≥30s, podcasts and skips dropped).
-3. Groups **artist → album → distinct tracks played**.
-4. An album only *counts* if you've explored it:
-   - **Offline mode:** at least `--min-tracks` distinct tracks (default 4).
-   - **Enriched mode:** at least `--min-coverage` of the album's real track count (default 0.4).
-5. **Artist score = number of qualifying albums**, with depth (distinct tracks / summed coverage) as the tie-breaker.
+### The idea
 
-A one-hit-on-repeat artist ends up with zero qualifying albums and drops off the list.
+The premise: a *favourite* artist is one whose **albums** you've worked through — several songs across several records — not whichever track you happened to play most. So instead of counting plays, this measures **album engagement**: how broadly and deeply you explored each artist's catalogue.
+
+### The core signal: distinct tracks per album
+
+Everything is built on one number. For each album, it asks: **how many _different_ tracks of it have you played?** Not how many times — how many *distinct* tracks. Ten plays of one song count as 1. One play each of ten songs counts as 10. That single measure rewards exploration and ignores repetition, which is the whole point.
+
+### Step by step
+
+1. **Read every play** from your `Streaming_History_Audio_*.json` files.
+2. **Keep only real listens.** A play survives only if it's music (podcasts dropped), lasted at least `--min-ms` (default 30 s — Spotify's own threshold for counting a "stream"), and has its artist / album / track fields filled in. Skips and 5-second previews don't count.
+3. **Group** the survivors into **artist → album → set of distinct tracks**.
+4. **Collapse editions.** *OK Computer*, *OK Computer (Deluxe)* and *OK Computer OKNOTOK 2017 Remaster* are the same album to you, so offline mode strips deluxe / remaster / live / anniversary markers and merges them by name. (Enriched mode handles this differently — see below.)
+5. **Decide which albums _count_.** An album has to clear a bar to prove you explored it rather than just sampled it. These are its **qualifying albums**:
+   - **Offline:** at least `--min-tracks` distinct tracks (default 4).
+   - **Enriched:** you played at least `--min-coverage` of the album (default 0.4, i.e. 40%).
+6. **Score** each artist from their qualifying albums (next section).
+
+### Scoring: breadth first, depth as the tie-breaker
+
+The score has a deliberate shape:
+
+```
+artist score = (number of qualifying albums × 1000) + depth
+```
+
+- **Breadth** — the *count* of qualifying albums — dominates. Each one is worth 1000 points, far more than depth can ever add, so an artist with three explored albums **always** outranks one with two. This is the headline claim: your favourite artists are the ones whose catalogue you keep returning to.
+- **Depth** breaks ties between artists with the *same* number of qualifying albums. Offline, depth is the total distinct tracks across those albums; enriched, it's their summed coverage. Same album count → the one you explored more thoroughly wins.
+- Exact ties fall back to total listening time.
+
+Worked example, offline mode with `--min-tracks 4`:
+
+| Artist          | Albums you played | Distinct tracks each | Qualifying (≥ 4) | Score                       |
+| --------------- | ----------------- | -------------------- | ---------------- | --------------------------- |
+| Radiohead       | 3                 | 9, 7, 5              | 3                | 3 × 1000 + 21 = **3021**    |
+| Foals           | 2                 | 10, 8                | 2                | 2 × 1000 + 18 = **2018**    |
+| One-hit wonder  | 1                 | 1 track, played 400× | 0                | **dropped**                 |
+
+Radiohead beats Foals on breadth (3 albums vs 2), even though Foals' two albums are individually deeper. The one-hit wonder has no album with 4+ distinct tracks, scores zero, and falls off the list entirely — exactly the behaviour we want.
+
+### Why enriched mode exists: the coverage problem
+
+Offline mode never knows how *big* an album is. It only sees the tracks you played, so it treats **distinct tracks as a stand-in for thoroughness**. Good enough for most people — but it has a blind spot: playing 8 tracks of a 9-track album (nearly all of it) and 8 tracks of a 30-track compilation (a fraction) look identical to it.
+
+**Enriched mode** (`--enrich`) closes that gap. It asks the Spotify Web API how many tracks each album really has, then scores by **coverage = distinct tracks played ÷ total tracks on the album**. Now *8 of 9* (89%) clearly beats *8 of 30* (27%). Because it resolves every track to its canonical album, enriched mode also keeps **editions separate** (each has its own Spotify album id) instead of merging them by name — the opposite of offline mode. It additionally pulls in cover art and artist photos for the [web viewer](#view-results-in-a-browser).
+
+### Favourite albums use the same idea
+
+[`albums.ts`](#favourite-albums) reuses this exact pipeline but makes the **album the unit** instead of the artist. There's no breadth term — the album *is* the thing being ranked — so its score is purely the depth signal: distinct tracks (offline) or coverage (enriched).
 
 ## Prerequisites
 
-- [Bun](https://bun.sh) (no other dependencies)
+- [Bun](https://bun.sh) — the only requirement; there are no runtime dependencies.
+
+Clone the repo and optionally run `bun install` (it just pulls dev-only types for typechecking; the tool itself runs without it).
 
 ## 1. Get your Spotify data
 
@@ -58,10 +87,10 @@ This needs the *full lifetime* export, which is **not** the default one.
 ## 2. Run it (offline — no API needed)
 
 ```bash
-bun run favourite-artists.ts --dir ./data
+bun run index.ts --dir ./data
 ```
 
-This uses distinct-tracks-per-album as the depth proxy. It prints a ranked table and writes the full breakdown to `favourite-artists.json`. That's all most people need.
+This uses distinct-tracks-per-album as the depth proxy. It prints a ranked table and writes the full breakdown to a timestamped `favourite-artists-*.json` (and a matching `.md`). That's all most people need.
 
 ## 3. Run it with album coverage (optional API enrichment)
 
@@ -83,10 +112,10 @@ No user login, OAuth scopes, or redirect flow are involved — the script uses t
 ```bash
 SPOTIFY_CLIENT_ID=your_client_id \
 SPOTIFY_CLIENT_SECRET=your_client_secret \
-bun run start --dir ./data --enrich
+bun run index.ts --dir ./data --enrich
 ```
 
-Track lookups are cached to `.spotify-track-cache.json` and checkpointed as they go, so re-runs are near-instant and rate limits (HTTP 429) are handled automatically.
+Track lookups are cached to `.spotify-track-cache.json` and checkpointed as they go, so re-runs are near-instant and rate limits (HTTP 429) are handled automatically. Enriched runs also pick up **album cover art** (free, from the same track lookups) and **artist photos** (one extra `/v1/artists` pass, cached to `.spotify-artist-cache.json`) for the [web viewer](#view-results-in-a-browser).
 
 ## Options
 
@@ -142,26 +171,28 @@ Offline mode only knows the tracks you *played*, not how many an album has, so i
 
 ## View results in a browser
 
-Each run writes a `favourite-artists*.json` file. To browse them in a small web UI instead of reading raw JSON, start the bundled viewer:
+Each run writes a `favourite-artists*.json` or `favourite-albums*.json` file. To browse them in a small web UI instead of reading raw JSON, start the bundled viewer:
 
 ```bash
 bun run web                          # http://localhost:3000, reads files in the current dir
 bun run serve.ts --port 8080 --dir . # same; override port and where the JSON files live
 ```
 
+The dropdown lists every run it finds — both artist and album runs — newest first. Pick one and it renders the matching view: ranked artists with their qualifying albums, or a grid of album cards. **Cover art and artist photos show up for enriched runs** (`--enrich`); offline runs fall back to coloured initials, since the streaming export carries no images.
+
 It serves the static page in `./web` plus a tiny read-only API over your run files:
 
 | Route | Returns |
 | --- | --- |
-| `GET /api/runs` | List of runs (newest first) with metadata: `file`, `generatedAt`, `mode`, `signal`, `totals` |
-| `GET /api/runs/<file>` | A single run as `{ meta, results }` |
+| `GET /api/runs` | List of runs (newest first), each `{ file, kind, generatedAt, mode, signal, totals }` |
+| `GET /api/runs/<file>` | A single run as `{ kind, meta, results }` |
 
-Legacy bare-array output (a JSON file that's just an array of artists) is handled too — its `meta` is synthesised on read. The file name is validated against `favourite-artists*.json`, so the API can't be used to read arbitrary paths.
+`kind` is `"artists"` or `"albums"`, derived from the file name. Legacy bare-array output (a JSON file that's just an array) is handled too — its `meta` is synthesised on read. File names are validated against `favourite-(artists|albums)*.json`, so the API can't be used to read arbitrary paths.
 
 | Flag | Default | Description |
 | --- | --- | --- |
 | `--port` | `3000` | Port to serve on |
-| `--dir` | `.` | Folder containing the `favourite-artists*.json` run files |
+| `--dir` | `.` | Folder containing the `favourite-*.json` run files |
 
 ## Notes & limitations
 

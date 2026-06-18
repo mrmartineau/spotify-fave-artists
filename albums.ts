@@ -25,6 +25,7 @@ import {
   aggregate,
   hours,
   loadPlays,
+  resolveArtists,
   resolveTracks,
   timestampSlug,
   trackId,
@@ -64,6 +65,7 @@ const CONFIG = {
 };
 
 const CACHE_FILE = ".spotify-track-cache.json"; // shared with index.ts; same /v1/tracks lookups
+const ARTIST_CACHE_FILE = ".spotify-artist-cache.json"; // shared with index.ts; /v1/artists images
 
 // ---------------------------------------------------------------------------
 // Types
@@ -78,6 +80,8 @@ interface AlbumResult {
   plays: number;
   msPlayed: number;
   score: number; // distinct tracks (offline) / round(coverage * 100) (enriched)
+  albumImage?: string | null; // cover art URL (enriched only)
+  artistImage?: string | null; // artist photo URL (enriched only)
 }
 
 interface RunMeta {
@@ -135,7 +139,16 @@ async function scoreEnriched(artists: ArtistMap): Promise<AlbumResult[]> {
   // the whole library (editions stay separate — they have distinct album ids).
   const byAlbum = new Map<
     string,
-    { artist: string; name: string; total: number; played: Set<string>; plays: number; ms: number }
+    {
+      artist: string;
+      artistId: string | null;
+      name: string;
+      total: number;
+      played: Set<string>;
+      plays: number;
+      ms: number;
+      image: string | null;
+    }
   >();
 
   for (const [artist, albums] of artists) {
@@ -148,11 +161,13 @@ async function scoreEnriched(artists: ArtistMap): Promise<AlbumResult[]> {
         if (!a)
           byAlbum.set(m.albumId, (a = {
             artist, // album_artist from the history (steadier than the track artist for compilations)
+            artistId: m.artistId,
             name: m.albumName,
             total: m.albumTotalTracks,
             played: new Set(),
             plays: 0,
             ms: 0,
+            image: m.albumImage,
           }));
         a.played.add(id!);
         a.plays += agg.plays / agg.trackUris.size; // rough per-track share
@@ -161,24 +176,38 @@ async function scoreEnriched(artists: ArtistMap): Promise<AlbumResult[]> {
     }
   }
 
-  const results: AlbumResult[] = [];
+  // Qualify albums, remembering each one's artist id for the photo lookup below.
+  const qualified: Array<{ result: AlbumResult; artistId: string | null }> = [];
   for (const a of byAlbum.values()) {
     if (a.total < CONFIG.minAlbumTracks) continue; // skip singles/short releases
     const coverage = Math.min(1, a.played.size / a.total);
     if (coverage < CONFIG.minCoverage) continue;
-    results.push({
-      artist: a.artist,
-      album: a.name,
-      distinctTracks: a.played.size,
-      totalTracks: a.total,
-      coverage,
-      plays: Math.round(a.plays),
-      msPlayed: Math.round(a.ms),
-      score: Math.round(coverage * 100),
+    qualified.push({
+      artistId: a.artistId,
+      result: {
+        artist: a.artist,
+        album: a.name,
+        distinctTracks: a.played.size,
+        totalTracks: a.total,
+        coverage,
+        plays: Math.round(a.plays),
+        msPlayed: Math.round(a.ms),
+        score: Math.round(coverage * 100),
+        albumImage: a.image,
+      },
     });
   }
 
-  return sortResults(results);
+  // Second pass: resolve artist photos and attach them.
+  const artistMeta = await resolveArtists(
+    qualified.map((q) => q.artistId).filter((id): id is string => id != null),
+    ARTIST_CACHE_FILE,
+  );
+  for (const q of qualified) {
+    q.result.artistImage = q.artistId ? artistMeta[q.artistId]?.image ?? null : null;
+  }
+
+  return sortResults(qualified.map((q) => q.result));
 }
 
 // ---------------------------------------------------------------------------

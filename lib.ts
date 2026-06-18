@@ -40,7 +40,15 @@ export interface TrackMeta {
   albumId: string;
   albumName: string;
   albumTotalTracks: number;
-  artist: string;
+  artist: string; // album artist name
+  albumImage: string | null; // cover art URL (largest), null if none/unresolved
+  artistId: string | null; // album artist id, used to fetch the artist image
+}
+
+/** Spotify artist image, resolved separately via /v1/artists. */
+export interface ArtistMeta {
+  name: string;
+  image: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -202,7 +210,8 @@ export async function resolveTracks(
     }
   }
 
-  const missing = [...allIds].filter((id) => !cache[id]);
+  // Refetch entries from an older cache format that predates the cover fields.
+  const missing = [...allIds].filter((id) => !cache[id] || cache[id]!.albumImage === undefined);
   console.error(
     `${allIds.size.toLocaleString()} distinct tracks; ${missing.length.toLocaleString()} to fetch ` +
       `(${(allIds.size - missing.length).toLocaleString()} cached).`,
@@ -219,11 +228,14 @@ export async function resolveTracks(
       );
       for (const t of data.tracks as any[]) {
         if (!t) continue; // null = unavailable in this market
+        const album = t.album; // simplified album object: has artists, images, total_tracks
         cache[t.id] = {
-          albumId: t.album.id,
-          albumName: t.album.name,
-          albumTotalTracks: t.album.total_tracks, // present on the simplified album object
-          artist: t.artists?.[0]?.name ?? "",
+          albumId: album.id,
+          albumName: album.name,
+          albumTotalTracks: album.total_tracks,
+          artist: album.artists?.[0]?.name ?? t.artists?.[0]?.name ?? "",
+          albumImage: album.images?.[0]?.url ?? null,
+          artistId: album.artists?.[0]?.id ?? t.artists?.[0]?.id ?? null,
         };
       }
       if ((i + 1) % 10 === 0 || i === batches.length - 1) {
@@ -232,6 +244,37 @@ export async function resolveTracks(
       }
     }
     await Bun.write(cacheFile, JSON.stringify(cache));
+  }
+
+  return cache;
+}
+
+/** Resolve artist ids to their name + image via /v1/artists (own cache file). */
+export async function resolveArtists(
+  artistIds: Iterable<string>,
+  cacheFile: string,
+): Promise<Record<string, ArtistMeta>> {
+  let cache: Record<string, ArtistMeta>;
+  try {
+    cache = (await Bun.file(cacheFile).json()) as Record<string, ArtistMeta>;
+  } catch {
+    cache = {};
+  }
+
+  const ids = [...new Set([...artistIds].filter(Boolean))];
+  const missing = ids.filter((id) => !cache[id]);
+  if (missing.length > 0) {
+    console.error(`Fetching ${missing.length.toLocaleString()} artist image(s)…`);
+    const token = await getToken();
+    for (const batch of chunk(missing, 50)) {
+      // /v1/artists accepts up to 50 ids; the full artist object carries images
+      const data = await spotifyGet(`https://api.spotify.com/v1/artists?ids=${batch.join(",")}`, token);
+      for (const a of (data.artists as any[]) ?? []) {
+        if (!a) continue;
+        cache[a.id] = { name: a.name, image: a.images?.[0]?.url ?? null };
+      }
+      await Bun.write(cacheFile, JSON.stringify(cache)); // checkpoint each batch
+    }
   }
 
   return cache;

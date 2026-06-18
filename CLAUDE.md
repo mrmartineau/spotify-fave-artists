@@ -9,7 +9,7 @@ A Bun CLI that ranks your favourite Spotify music from an exported **Extended st
 - `index.ts` — ranks favourite **artists** (by number of albums genuinely explored).
 - `albums.ts` — ranks favourite **albums** (the same heuristics, with the album as the unit).
 - `lib.ts` — the shared core both import: load + filter + aggregate, the Spotify API enrichment, and formatting helpers.
-- `serve.ts` — tiny zero-dep web viewer for the `favourite-artists*.json` output (see `./web`).
+- `serve.ts` — tiny zero-dep web viewer for both `favourite-artists*.json` and `favourite-albums*.json` output (see `./web`); picks a renderer per run `kind`.
 
 No runtime dependencies beyond Bun itself.
 
@@ -53,11 +53,12 @@ Core data shape: `ArtistMap = Map<artist, Map<albumKey, AlbumAgg>>`. `AlbumAgg.t
 
 - **Listen filter (`isMusicListen`):** drops podcasts (`episode_name != null`), skips/short plays (`ms_played < --min-ms`, default 30s = Spotify's stream threshold), and any record missing track/artist/album/URI. Everything downstream assumes these fields are non-null.
 - **API enrichment (`resolveTracks`):** batches 50 ids per `/v1/tracks` call, caches to `.spotify-track-cache.json` and checkpoints every 10 batches, so re-runs are near-instant. `spotifyGet` retries HTTP 429 using `retry-after`. Tracks unavailable in `--market` return `null` and are skipped. `getToken` uses the Client Credentials flow only (public metadata, no OAuth/redirect).
+- **Cover art (enriched only):** `resolveTracks` also stores each album's cover URL (`albumImage`) and the album-artist id (`artistId`) on `TrackMeta` — album covers are free from the existing `/v1/tracks` response. Artist photos need a second pass, `resolveArtists` (`/v1/artists`, batches of 50, separate `.spotify-artist-cache.json`). Both scorers attach `artistImage`/album `image` after scoring. Offline runs have no images; the web viewer falls back to coloured initials. Old `.spotify-track-cache.json` entries (pre-cover fields) are detected via `albumImage === undefined` and refetched.
 - **Per-track ms in enriched mode is approximate:** `agg.msPlayed / agg.trackUris.size` splits an album-agg's listening time evenly across its tracks. Per-artist `totalMsPlayed` is exact; per-album ms is a rough share.
 
-### Known doc drift
+### Naming
 
-`README.md`'s run examples still call the artist entry point `favourite-artists.ts`; the actual file is `index.ts` (the `index.ts` header is now correct). If you rename, fix both.
+The artist entry point is `index.ts` (some older notes called it `favourite-artists.ts` — that name no longer appears in `index.ts` or `README.md`). The default output file is still `favourite-artists.json`; don't confuse the output name with the script name.
 
 ## Bun conventions
 

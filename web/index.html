@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Favourite Artists</title>
+    <title>Favourites</title>
     <style>
       :root {
         --bg: #0d1117;
@@ -31,7 +31,7 @@
         border-bottom: 1px solid var(--border);
         padding: 14px 20px;
       }
-      .wrap { max-width: 960px; margin: 0 auto; }
+      .wrap { max-width: 1040px; margin: 0 auto; }
       h1 { font-size: 18px; margin: 0; display: flex; align-items: center; gap: 8px; }
       h1 .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
       .controls {
@@ -60,7 +60,26 @@
         color: var(--muted);
       }
       .chip b { color: var(--text); font-weight: 600; }
-      main { max-width: 960px; margin: 0 auto; padding: 20px; }
+      main { max-width: 1040px; margin: 0 auto; padding: 20px; }
+
+      /* Cover art / avatars — letter placeholder behind, image on top. */
+      .cover {
+        position: relative;
+        display: inline-grid;
+        place-items: center;
+        overflow: hidden;
+        flex: none;
+        border-radius: 6px;
+        background: hsl(var(--h, 210) 32% 24%);
+        color: #fff;
+        font-weight: 700;
+        text-transform: uppercase;
+        user-select: none;
+      }
+      .cover > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      .cover.av { border-radius: 50%; }
+
+      /* Artists view */
       .artist {
         background: var(--panel);
         border: 1px solid var(--border);
@@ -71,28 +90,51 @@
       .artist > summary {
         list-style: none;
         cursor: pointer;
-        padding: 14px 16px;
+        padding: 12px 16px;
         display: grid;
-        grid-template-columns: 36px 1fr auto;
-        gap: 14px;
+        grid-template-columns: 24px 46px 1fr auto;
+        gap: 12px;
         align-items: center;
       }
       .artist > summary::-webkit-details-marker { display: none; }
+      .artist .cover.av { width: 46px; height: 46px; font-size: 18px; }
       .rank { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; text-align: right; }
       .name { font-weight: 600; font-size: 16px; }
       .name .sub { display: block; color: var(--muted); font-weight: 400; font-size: 12px; margin-top: 2px; }
       .score { text-align: right; }
       .score .num { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--accent); }
       .score .lbl { display: block; font-size: 11px; color: var(--muted); }
-      .scorebar { height: 4px; background: var(--border); border-radius: 4px; margin: 0 16px 14px; overflow: hidden; }
+      .scorebar { height: 4px; background: var(--border); border-radius: 4px; margin: 0 16px 12px; overflow: hidden; }
       .scorebar > span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
-      .albums { padding: 4px 16px 14px; border-top: 1px solid var(--border); }
-      .album { display: grid; grid-template-columns: 1fr 120px; gap: 12px; align-items: center; padding: 6px 0; }
+      .albums { padding: 6px 16px 14px; border-top: 1px solid var(--border); }
+      .album { display: grid; grid-template-columns: 36px 1fr auto; gap: 10px; align-items: center; padding: 5px 0; }
+      .album .cover { width: 36px; height: 36px; font-size: 13px; }
       .album .alabel { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .album .adetail { font-size: 12px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
       .album .abar { grid-column: 1 / -1; height: 6px; background: var(--panel-2); border-radius: 6px; overflow: hidden; }
       .album .abar > span { display: block; height: 100%; background: var(--accent); opacity: 0.75; }
-      .more { display: block; width: 100%; margin: 8px 0 20px; padding: 12px; text-align: center; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+
+      /* Albums view */
+      .albumgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 16px; }
+      .acard { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+      .acard .art { position: relative; aspect-ratio: 1; }
+      .acard .art .cover { width: 100%; height: 100%; border-radius: 0; font-size: 34px; }
+      .acard .badge {
+        position: absolute; top: 8px; left: 8px;
+        background: rgba(13, 17, 23, 0.78); color: var(--text);
+        font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums;
+        padding: 2px 8px; border-radius: 999px; backdrop-filter: blur(4px);
+      }
+      .acard .body { padding: 10px 12px 12px; }
+      .acard .atitle { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .acard .aartist { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; margin-top: 3px; }
+      .acard .aartist .cover.av { width: 18px; height: 18px; font-size: 9px; }
+      .acard .aartist span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .acard .abar { height: 6px; background: var(--panel-2); border-radius: 6px; overflow: hidden; margin: 9px 0 6px; }
+      .acard .abar > span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+      .acard .ameta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+      .more { display: block; width: 100%; margin: 16px 0 20px; padding: 12px; text-align: center; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
       .empty { color: var(--muted); text-align: center; padding: 40px; }
       a { color: var(--accent-2); }
     </style>
@@ -100,10 +142,11 @@
   <body>
     <header>
       <div class="wrap">
-        <h1><span class="dot"></span> Favourite Artists</h1>
+        <h1><span class="dot"></span> Favourites</h1>
         <div class="controls">
           <select id="run"></select>
-          <input id="filter" type="search" placeholder="Filter artists…" autocomplete="off" />
+          <select id="sort"></select>
+          <input id="filter" type="search" placeholder="Filter…" autocomplete="off" />
         </div>
         <div class="chips" id="meta"></div>
       </div>
@@ -116,22 +159,46 @@
       const fmtNum = (n) => (n == null ? "—" : n.toLocaleString());
       const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-      let current = { meta: null, results: [] };
+      // Stable hue per label, so a missing cover always gets the same colour.
+      function hue(s) {
+        let h = 0;
+        for (let i = 0; i < (s || "").length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+        return h % 360;
+      }
+      // Letter placeholder with the real cover layered on top (img removes itself on error).
+      function cover(url, label, cls = "") {
+        const initial = esc((String(label || "?").trim()[0] || "?"));
+        const img = url ? `<img loading="lazy" src="${esc(url)}" alt="" onerror="this.remove()" />` : "";
+        return `<span class="cover ${cls}" style="--h:${hue(label || "")}">${initial}${img}</span>`;
+      }
+
+      let current = { kind: "artists", meta: null, results: [] };
       let shown = 50;
       let enriched = false;
+      let sortBy = "default"; // "default" (score order) or "hours" (listening time)
+
+      // The listening-time field differs by kind.
+      const hoursKey = (r) => (current.kind === "albums" ? r.msPlayed : r.totalMsPlayed) ?? 0;
+
+      // Apply the current sort over the full result set (so ranks are stable under filtering).
+      function ordered() {
+        return sortBy === "hours" ? current.results.slice().sort((a, b) => hoursKey(b) - hoursKey(a)) : current.results;
+      }
 
       async function loadRuns() {
         const runs = await fetch("/api/runs").then((r) => r.json());
         const sel = el("run");
         if (!runs.length) {
-          el("list").innerHTML = '<p class="empty">No favourite-artists-*.json files found. Run <code>bun run index.ts --dir ./data</code> first.</p>';
+          el("list").innerHTML =
+            '<p class="empty">No run files found. Run <code>bun run index.ts --dir ./data</code> or <code>bun run albums.ts --dir ./data</code> first.</p>';
           return;
         }
         sel.innerHTML = runs
           .map((r) => {
             const when = r.generatedAt ? new Date(r.generatedAt).toLocaleString() : r.file;
             const mode = r.mode ? ` · ${r.mode}` : "";
-            return `<option value="${esc(r.file)}">${esc(when)}${esc(mode)}</option>`;
+            const label = r.kind === "albums" ? "Albums" : "Artists";
+            return `<option value="${esc(r.file)}">${label} · ${esc(when)}${esc(mode)}</option>`;
           })
           .join("");
         sel.onchange = () => loadRun(sel.value);
@@ -141,8 +208,15 @@
       async function loadRun(file) {
         el("list").innerHTML = '<p class="empty">Loading…</p>';
         current = await fetch("/api/runs/" + encodeURIComponent(file)).then((r) => r.json());
-        enriched = current.meta?.signal === "coverage" || current.results.some((r) => r.albums?.some((a) => a.coverage != null));
+        enriched =
+          current.meta?.signal === "coverage" ||
+          current.results.some((r) => r.coverage != null || r.albums?.some((a) => a.coverage != null));
         shown = 50;
+        sortBy = "default";
+        el("filter").placeholder = current.kind === "albums" ? "Filter albums…" : "Filter artists…";
+        const defaultLabel = current.kind === "albums" ? "Sort: engagement" : "Sort: score";
+        el("sort").innerHTML =
+          `<option value="default">${defaultLabel}</option><option value="hours">Sort: hours played</option>`;
         renderMeta();
         render();
       }
@@ -150,40 +224,54 @@
       function renderMeta() {
         const m = current.meta || {};
         const t = m.totals || {};
+        const rankedLabel = current.kind === "albums" ? "albums ranked" : "ranked";
         const chips = [
+          `<span class="chip">view <b>${current.kind === "albums" ? "albums" : "artists"}</b></span>`,
           m.mode && `<span class="chip">mode <b>${esc(m.mode)}</b></span>`,
           m.signal && `<span class="chip">ranked by <b>${esc(m.signal)}</b></span>`,
           t.plays != null && `<span class="chip"><b>${fmtNum(t.plays)}</b> plays</span>`,
           t.artists != null && `<span class="chip"><b>${fmtNum(t.artists)}</b> artists</span>`,
-          `<span class="chip"><b>${fmtNum(t.rankedArtists ?? current.results.length)}</b> ranked</span>`,
+          `<span class="chip"><b>${fmtNum(t.ranked ?? current.results.length)}</b> ${rankedLabel}</span>`,
           m.generatedAt && `<span class="chip">generated <b>${esc(new Date(m.generatedAt).toLocaleString())}</b></span>`,
         ].filter(Boolean);
         el("meta").innerHTML = chips.join("");
       }
 
       function render() {
+        if (current.kind === "albums") renderAlbums();
+        else renderArtists();
+      }
+
+      function paginate(filtered, html) {
+        if (filtered.length > shown) {
+          html += `<button class="more" id="more">Show more (${filtered.length - shown} hidden)</button>`;
+        }
+        el("list").innerHTML = html;
+        const more = el("more");
+        if (more) more.onclick = () => { shown += 50; render(); };
+      }
+
+      function renderArtists() {
         const q = el("filter").value.trim().toLowerCase();
-        const all = current.results;
+        const all = ordered();
         const filtered = q ? all.filter((r) => r.artist.toLowerCase().includes(q)) : all;
         const maxScore = Math.max(1, ...filtered.map((r) => r.score));
         const slice = filtered.slice(0, shown);
 
-        if (!slice.length) {
-          el("list").innerHTML = '<p class="empty">No artists match.</p>';
-          return;
-        }
+        if (!slice.length) { el("list").innerHTML = '<p class="empty">No artists match.</p>'; return; }
 
-        let html = slice
+        const html = slice
           .map((r, i) => {
             const rank = all.indexOf(r) + 1;
+            const maxTracks = Math.max(1, ...(r.albums || []).map((x) => x.distinctTracks));
             const albums = (r.albums || [])
               .map((a) => {
-                const max = enriched ? 1 : Math.max(1, ...r.albums.map((x) => x.distinctTracks));
-                const frac = enriched ? a.coverage ?? 0 : a.distinctTracks / max;
+                const frac = enriched ? a.coverage ?? 0 : a.distinctTracks / maxTracks;
                 const detail = enriched
                   ? `${a.distinctTracks}/${a.totalTracks} · ${Math.round((a.coverage ?? 0) * 100)}%`
                   : `${a.distinctTracks} tracks`;
                 return `<div class="album">
+                    ${cover(a.image, a.name)}
                     <span class="alabel">${esc(a.name)}</span>
                     <span class="adetail">${esc(detail)}</span>
                     <span class="abar"><span style="width:${(frac * 100).toFixed(1)}%"></span></span>
@@ -193,6 +281,7 @@
             return `<details class="artist"${i === 0 ? " open" : ""}>
                 <summary>
                   <span class="rank">${rank}</span>
+                  ${cover(r.artistImage, r.artist, "av")}
                   <span class="name">${esc(r.artist)}
                     <span class="sub">${r.qualifyingAlbums} album${r.qualifyingAlbums === 1 ? "" : "s"} · ${fmtHours(r.totalMsPlayed)} total</span>
                   </span>
@@ -204,15 +293,47 @@
           })
           .join("");
 
-        if (filtered.length > shown) {
-          html += `<button class="more" id="more">Show more (${filtered.length - shown} hidden)</button>`;
-        }
-        el("list").innerHTML = html;
-        const more = el("more");
-        if (more) more.onclick = () => { shown += 50; render(); };
+        paginate(filtered, html);
+      }
+
+      function renderAlbums() {
+        const q = el("filter").value.trim().toLowerCase();
+        const all = ordered();
+        const filtered = q
+          ? all.filter((r) => r.album.toLowerCase().includes(q) || r.artist.toLowerCase().includes(q))
+          : all;
+        const maxTracks = Math.max(1, ...filtered.map((r) => r.distinctTracks));
+        const slice = filtered.slice(0, shown);
+
+        if (!slice.length) { el("list").innerHTML = '<p class="empty">No albums match.</p>'; return; }
+
+        const cards = slice
+          .map((a) => {
+            const rank = all.indexOf(a) + 1;
+            const frac = enriched ? a.coverage ?? 0 : a.distinctTracks / maxTracks;
+            const detail = enriched
+              ? `${a.distinctTracks}/${a.totalTracks} · ${Math.round((a.coverage ?? 0) * 100)}%`
+              : `${a.distinctTracks} tracks`;
+            return `<div class="acard">
+                <div class="art">
+                  ${cover(a.albumImage, a.album)}
+                  <span class="badge">#${rank}</span>
+                </div>
+                <div class="body">
+                  <div class="atitle" title="${esc(a.album)}">${esc(a.album)}</div>
+                  <div class="aartist">${cover(a.artistImage, a.artist, "av")}<span>${esc(a.artist)}</span></div>
+                  <div class="abar"><span style="width:${(frac * 100).toFixed(1)}%"></span></div>
+                  <div class="ameta"><span>${esc(detail)}</span><span>${fmtHours(a.msPlayed)}</span></div>
+                </div>
+              </div>`;
+          })
+          .join("");
+
+        paginate(filtered, `<div class="albumgrid">${cards}</div>`);
       }
 
       el("filter").addEventListener("input", () => { shown = 50; render(); });
+      el("sort").addEventListener("change", (e) => { sortBy = e.target.value; shown = 50; render(); });
       loadRuns();
     </script>
   </body>

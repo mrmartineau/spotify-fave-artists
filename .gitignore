@@ -1,6 +1,8 @@
 data/*
 .spotify-track-cache.json
+.spotify-artist-cache.json
 favourite-artists*
+favourite-albums*
 
 # dependencies (bun install)
 node_modules

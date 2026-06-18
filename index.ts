@@ -30,6 +30,7 @@ import {
   aggregate,
   hours,
   loadPlays,
+  resolveArtists,
   resolveTracks,
   timestampSlug,
   trackId,
@@ -69,6 +70,7 @@ const CONFIG = {
 };
 
 const CACHE_FILE = ".spotify-track-cache.json";
+const ARTIST_CACHE_FILE = ".spotify-artist-cache.json";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -80,6 +82,7 @@ interface QualifyingAlbum {
   totalTracks: number | null;
   coverage: number | null;
   msPlayed: number;
+  image?: string | null; // album cover URL (enriched mode only)
 }
 
 interface ArtistResult {
@@ -88,6 +91,7 @@ interface ArtistResult {
   score: number; // breadth + depth; ties broken by total listening time
   totalMsPlayed: number;
   albums: QualifyingAlbum[];
+  artistImage?: string | null; // artist photo URL (enriched mode only)
 }
 
 /** Run metadata embedded in the JSON output and the Markdown header. */
@@ -158,12 +162,13 @@ function scoreOffline(artists: ArtistMap): ArtistResult[] {
 async function scoreEnriched(artists: ArtistMap): Promise<ArtistResult[]> {
   const meta = await resolveTracks(artists, CONFIG.market, CACHE_FILE);
   const results: ArtistResult[] = [];
+  const artistIdOf = new Map<string, string>(); // history artist name -> Spotify artist id
 
   for (const [artist, albums] of artists) {
     // Regroup played tracks by canonical album id from the API.
     const byAlbum = new Map<
       string,
-      { name: string; total: number; played: Set<string>; ms: number }
+      { name: string; total: number; played: Set<string>; ms: number; image: string | null }
     >();
     let totalMs = 0;
 
@@ -175,9 +180,10 @@ async function scoreEnriched(artists: ArtistMap): Promise<ArtistResult[]> {
         const id = trackId(uri);
         const m = id ? meta[id] : undefined;
         if (!m) continue;
+        if (m.artistId && !artistIdOf.has(artist)) artistIdOf.set(artist, m.artistId);
         let a = byAlbum.get(m.albumId);
         if (!a)
-          byAlbum.set(m.albumId, (a = { name: m.albumName, total: m.albumTotalTracks, played: new Set(), ms: 0 }));
+          byAlbum.set(m.albumId, (a = { name: m.albumName, total: m.albumTotalTracks, played: new Set(), ms: 0, image: m.albumImage }));
         a.played.add(id!);
         a.ms += agg.msPlayed / agg.trackUris.size; // rough per-track share
       }
@@ -194,6 +200,7 @@ async function scoreEnriched(artists: ArtistMap): Promise<ArtistResult[]> {
           totalTracks: a.total,
           coverage,
           msPlayed: Math.round(a.ms),
+          image: a.image,
         });
       }
     }
@@ -211,6 +218,13 @@ async function scoreEnriched(artists: ArtistMap): Promise<ArtistResult[]> {
       totalMsPlayed: totalMs,
       albums: qualifying,
     });
+  }
+
+  // Second pass: resolve artist photos and attach them.
+  const artistMeta = await resolveArtists(artistIdOf.values(), ARTIST_CACHE_FILE);
+  for (const r of results) {
+    const id = artistIdOf.get(r.artist);
+    r.artistImage = id ? artistMeta[id]?.image ?? null : null;
   }
 
   return sortResults(results);
