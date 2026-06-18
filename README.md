@@ -115,6 +115,31 @@ Top 30 artists by album engagement (coverage):
       …
 ```
 
+## Favourite albums
+
+Same data, same heuristics, but the **album** is the unit instead of the artist. `albums.ts` ranks individual albums by how thoroughly you explored each one.
+
+```bash
+bun run albums                       # offline: rank by distinct tracks played
+bun run albums.ts --dir ./data
+
+# enriched: rank by true coverage (distinct played / total tracks)
+SPOTIFY_CLIENT_ID=xxx SPOTIFY_CLIENT_SECRET=yyy \
+  bun run albums.ts --dir ./data --enrich
+```
+
+It accepts the same flags as the artists script (`--dir`, `--enrich`, `--min-ms`, `--min-tracks`, `--min-coverage`, `--min-album-tracks`, `--top`, `--market`, `--out`), defaulting to `--top 50` and `--out favourite-albums.json`. Enriched runs share the same `.spotify-track-cache.json`, so if you've already run the artists script the lookups are already cached.
+
+```
+Top 50 albums by engagement (coverage):
+
+ 1. In Rainbows — Radiohead  (10/10 tracks (100%), 12.4h)
+ 2. OK Computer — Radiohead  (11/12 tracks (92%), 9.1h)
+ …
+```
+
+Offline mode only knows the tracks you *played*, not how many an album has, so it ranks by raw distinct-track count — which favours big compilations and box sets. Enriched mode (`--enrich`) ranks by true coverage and is the more honest "favourite album" signal.
+
 ## View results in a browser
 
 Each run writes a `favourite-artists*.json` file. To browse them in a small web UI instead of reading raw JSON, start the bundled viewer:

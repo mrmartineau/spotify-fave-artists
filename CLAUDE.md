@@ -4,7 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A single-file Bun CLI (`index.ts`) that ranks your favourite Spotify artists from an exported **Extended streaming history** by *album engagement* (how many albums you genuinely explored), not raw play count. An artist whose only one track you played, on repeat, scores zero.
+A Bun CLI that ranks your favourite Spotify music from an exported **Extended streaming history** by *album engagement* (how thoroughly you explored albums), not raw play count. Something you played only one track of, on repeat, scores zero.
+
+- `index.ts` — ranks favourite **artists** (by number of albums genuinely explored).
+- `albums.ts` — ranks favourite **albums** (the same heuristics, with the album as the unit).
+- `lib.ts` — the shared core both import: load + filter + aggregate, the Spotify API enrichment, and formatting helpers.
+- `serve.ts` — tiny zero-dep web viewer for the `favourite-artists*.json` output (see `./web`).
 
 No runtime dependencies beyond Bun itself.
 
@@ -19,25 +24,30 @@ bun run start --dir ./data                  # same; `start` script == `bun run i
 # enriched mode — needs a Spotify app's Client ID/Secret (Client Credentials, no user login)
 SPOTIFY_CLIENT_ID=xxx SPOTIFY_CLIENT_SECRET=yyy bun run index.ts --dir ./data --enrich
 
+bun run albums.ts --dir ./data              # favourite albums; `albums` script == `bun run albums.ts`
+bun run serve.ts                            # web viewer for the artist JSON; `web` script == this
+
 bunx tsc --noEmit                           # typecheck (tsconfig is strict + noEmit)
 ```
 
 No tests and no lint config exist. Typecheck via `tsc --noEmit`.
 
-CLI flags (defined by `parseArgs` in `index.ts`): `--dir`, `--enrich`, `--min-ms`, `--min-tracks`, `--min-coverage`, `--min-album-tracks`, `--top`, `--market`, `--out`. Bun auto-loads `.env`, so credentials can live there instead of being passed inline.
+CLI flags (same set for `index.ts` and `albums.ts`, defined by `parseArgs` in each): `--dir`, `--enrich`, `--min-ms`, `--min-tracks`, `--min-coverage`, `--min-album-tracks`, `--top`, `--market`, `--out`. (`albums.ts` only changes the defaults for `--top` and `--out`.) `serve.ts` has its own `--port`/`--dir`. Bun auto-loads `.env`, so credentials can live there instead of being passed inline.
 
 ## Architecture
 
-The whole program is one linear pipeline in `index.ts`:
+`lib.ts` owns the shared pipeline up to (but not including) scoring; each CLI imports it and adds its own scoring + output:
 
 `loadPlays` → `aggregate` (via `isMusicListen` + `normalizeAlbum`) → **`scoreOffline` OR `scoreEnriched`** → `printTable` + write JSON.
 
-Core data shape: `ArtistMap = Map<artist, Map<albumKey, AlbumAgg>>`. `AlbumAgg.trackUris` is a `Set` of distinct `spotify_track_uri`s — distinct-tracks-per-album is the central signal both scoring modes build on.
+Core data shape: `ArtistMap = Map<artist, Map<albumKey, AlbumAgg>>`. `AlbumAgg.trackUris` is a `Set` of distinct `spotify_track_uri`s — distinct-tracks-per-album is the central signal every scoring mode builds on. `aggregate(plays, minMs)` and `isMusicListen(p, minMs)` take `minMs` as a param (no shared global config); the API helpers `resolveTracks(artists, market, cacheFile)` and the formatters (`hours`, `timestampSlug`, `withTimestamp`) live in `lib.ts` too.
 
-Two scoring modes share one philosophy — **breadth dominates, depth breaks ties**: `score = qualifyingAlbums * 1000 + depth`.
+**`index.ts` (artists)** — two modes share one philosophy, **breadth dominates, depth breaks ties**: `score = qualifyingAlbums * 1000 + depth`.
 
 - **Offline (`scoreOffline`):** an album qualifies if you played ≥ `--min-tracks` distinct tracks. Albums are keyed by `normalizeAlbum`, which strips deluxe/remaster/live/edition markers so editions collapse into one album. Depth = total distinct tracks.
 - **Enriched (`scoreEnriched`):** resolves each played track to its canonical album via the Web API (`resolveTracks`) to get the album's real `total_tracks`, then qualifies albums by *coverage* = distinct played / total. Re-keys plays by the API's `albumId`, so editions stay **separate** here (unlike offline). Depth = summed coverage.
+
+**`albums.ts` (albums)** — the album is the unit, so there's no breadth term; `score` *is* the depth signal. Offline: `score = distinctTracks` (qualifies at ≥ `--min-tracks`). Enriched: regroups every play across the whole library by the API's `albumId`, qualifies by coverage (and `--min-album-tracks`), `score = round(coverage * 100)`; album artist comes from the history's album-artist field, not the track artist. Ties broken by distinct tracks then listening time.
 
 ### Things to know before editing
 
@@ -47,7 +57,7 @@ Two scoring modes share one philosophy — **breadth dominates, depth breaks tie
 
 ### Known doc drift
 
-The `index.ts` header comment and `README.md` call the entry file `favourite-artists.ts`; the actual file is `index.ts`. If you rename, fix both.
+`README.md`'s run examples still call the artist entry point `favourite-artists.ts`; the actual file is `index.ts` (the `index.ts` header is now correct). If you rename, fix both.
 
 ## Bun conventions
 
